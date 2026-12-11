@@ -500,7 +500,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Arial
       <button class="mbtn-ok am" onclick="confirmarFechamentoComDiv()">
         Fechar com Divergência · Iniciar 2ª Contagem
       </button>
-      <button class="mbtn-ok" onclick="fecharModal('modal-div');gerarDivisao(1)">Só gerar divergências (sem 2ª Contagem)</button>
+      <button class="mbtn-ok" onclick="fecharModal('modal-div');abrirModal('modal-gerdiv')">Só gerar divergências (sem 2ª Contagem) — PDF ou Excel</button>
       <button class="mbtn-cancel" onclick="fecharModal('modal-div')">Cancelar — Continuar Revisando</button>
     </div>
   </div>
@@ -600,9 +600,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Arial
     <h3>📄 Gerar Divergências</h3>
     <p style="font-size:12px;color:var(--tx2);margin-bottom:12px;line-height:1.5;">Gera o PDF sem fechar nem avançar a contagem. A 1ª contagem já compara com a quantidade do sistema.</p>
     <div class="mbtns" style="flex-direction:column;gap:8px;">
-      <button class="mbtn-ok am" id="gd-1" onclick="gerarDivisao(1)">Divergências da 1ª Contagem</button>
-      <button class="mbtn-ok am" id="gd-2" onclick="gerarDivisao(2)">Divergências da 2ª Contagem</button>
-      <button class="mbtn-ok am" id="gd-3" onclick="gerarDivisao(3)">Relatório Final (3ª / consolidado)</button>
+      <div style="font-size:11px;font-weight:800;color:var(--tx3);text-transform:uppercase;">1ª Contagem</div>
+      <div style="display:flex;gap:8px;"><button class="mbtn-ok am" style="flex:1" onclick="gerarDivisao(1,'pdf')">📄 PDF</button><button class="mbtn-ok" style="flex:1" onclick="gerarDivisao(1,'xlsx')">📊 Excel</button></div>
+      <div style="font-size:11px;font-weight:800;color:var(--tx3);text-transform:uppercase;">2ª Contagem</div>
+      <div style="display:flex;gap:8px;"><button class="mbtn-ok am" style="flex:1" onclick="gerarDivisao(2,'pdf')">📄 PDF</button><button class="mbtn-ok" style="flex:1" onclick="gerarDivisao(2,'xlsx')">📊 Excel</button></div>
+      <div style="font-size:11px;font-weight:800;color:var(--tx3);text-transform:uppercase;">Final (consolidado)</div>
+      <div style="display:flex;gap:8px;"><button class="mbtn-ok am" style="flex:1" onclick="gerarDivisao(3,'pdf')">📄 PDF</button><button class="mbtn-ok" style="flex:1" onclick="gerarDivisao(3,'xlsx')">📊 Excel</button></div>
       <button class="mbtn-cancel" onclick="fecharModal('modal-gerdiv')">Cancelar</button>
     </div>
   </div>
@@ -958,10 +961,34 @@ function marcarTodosConferidos(){
   toast(`${lista.length} itens conferidos ✓`,'ok');
 }
 
-function gerarDivisao(n){
+function gerarXLSXDiv(n){
+  const fin=p=>{const a=somaFase(p.id,3),b=somaFase(p.id,2),c=somaFase(p.id,1);return a!==null?a:b!==null?b:c;};
+  const ref=p=>n===1?somaFase(p.id,1):n===2?somaFase(p.id,2):fin(p);
+  const lista=PRODS.filter(p=>{
+    if(n===2&&(somaFase(p.id,1)===null||somaFase(p.id,1)===p.qtde_sistema)) return false;
+    const r=ref(p); return r!==null&&r!==p.qtde_sistema;
+  });
+  if(!lista.length){toast('Nenhuma divergência encontrada','');return;}
+  const num=v=>v===null?'':v;
+  const data=lista.map(p=>{
+    const r=ref(p),d=r-p.qtde_sistema;
+    return {'Linha':p.linha.replace(/^LINHA\s*/i,''),'Código':p.id,'Produto':p.nome,'Sistema':p.qtde_sistema,
+      '1ª Contagem':num(somaFase(p.id,1)),'2ª Contagem':num(somaFase(p.id,2)),'3ª Contagem':num(somaFase(p.id,3)),
+      'Contagem considerada':r,'Diferença':d,'Custo unit.':p.custo||'','Impacto R$':p.custo?Math.abs(d)*p.custo:'','Obs':gE(p.id).obs||''};
+  });
+  const ws=XLSX.utils.json_to_sheet(data);
+  ws['!cols']=[{wch:16},{wch:10},{wch:44},{wch:9},{wch:12},{wch:12},{wch:12},{wch:18},{wch:10},{wch:11},{wch:12},{wch:30}];
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'Divergências');
+  const tag=(filialInfo.tag||'Inv').replace(/[^\w]+/g,'_');
+  XLSX.writeFile(wb,`Divergencias_${n===3?'Final':n+'a_contagem'}_${tag}${META.num&&META.num!=='—'?'_'+META.num:''}.xlsx`);
+  toast('Excel gerado ✓','ok');
+}
+function gerarDivisao(n,fmtSaida){
   const tem=f=>PRODS.some(p=>somaFase(p.id,f)!==null);
   if(!tem(n)){toast(`Sem dados na ${n}ª contagem`,'err');return;}
   fecharModal('modal-gerdiv');
+  if(fmtSaida==='xlsx'){gerarXLSXDiv(n);return;}
   const lbl=n===3?'Relatório Final':`Divergências ${n}ª Contagem`;
   abrirModalInv(n===3?'Relatório Final':`${n}ª Contagem`,'📄 '+lbl,'Gerar PDF',meta=>{
     if(n===1) gerarPDF_C1(meta,true);
