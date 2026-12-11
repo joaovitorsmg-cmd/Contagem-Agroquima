@@ -1,4 +1,4 @@
-const CACHE = 'aqm-inv-v7';
+const CACHE = 'aqm-inv-v8';
 const ASSETS = [
   './',
   './index.html',
